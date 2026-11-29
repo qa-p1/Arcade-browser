@@ -39,13 +39,15 @@ jobs:
       - name: The tag names package.json's version
         run: |
           [[ "$GITHUB_REF" == refs/tags/v* ]] || { echo "::error::run this on a release tag"; exit 1; }
+          # An rc (v1.0.0-rc.1) goes on the same commit as its release (v1.0.0), so package.json says 1.0.0 for both.
           version="$(node -p 'require("./package.json").version')"
-          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "${tag%%-*}" != "$version" ]; then
             echo "::error::tag $GITHUB_REF_NAME, but package.json says $version"
             exit 1
           fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          case "$version" in *-*) echo "PRERELEASE=1" >> "$GITHUB_ENV" ;; *) echo "PRERELEASE=" >> "$GITHUB_ENV" ;; esac
+          echo "VERSION=$tag" >> "$GITHUB_ENV"
+          case "$tag" in *-*) echo "PRERELEASE=1" >> "$GITHUB_ENV" ;; *) echo "PRERELEASE=" >> "$GITHUB_ENV" ;; esac
       - name: Types, unit tests and both builds
         run: npm run check
       - name: Mozilla's add-on checks on the Firefox build
