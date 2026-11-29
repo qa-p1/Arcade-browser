@@ -748,6 +748,8 @@ void (async () => {
   resetPageResult: () => {
     lastPageResult = null;
   },
+  /** Every offer for a kind of thing, greyed-out ones included (with why), as the menus get them. */
+  offersFor: async (kind: ContextKind) => (await answersFor(kind)).map(({ offer }) => ({ ref: offer.ref, enabled: offer.enabled, reason: offer.reason ?? '' })),
   imageOffers: async () => shortlist(await answersFor('image')).map(({ offer }) => ({ ref: offer.ref, oneClick: Boolean(offer.oneClick) })),
   downloaded,
   selectionChanged,

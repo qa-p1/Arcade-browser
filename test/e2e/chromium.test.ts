@@ -486,28 +486,32 @@ test('a finished download lists what Arcade can do with the file and runs it the
   if (!list.isClosed()) await list.close();
 });
 
+type Offered = { ref: string; enabled: boolean; reason: string };
+
 type Arcade = {
+  offersFor: (kind: string) => Promise<Offered[]>;
   selectionChanged: (text: string) => Promise<{ text: string; answer: string | null; ms: number; title: string }>;
   ping: () => Promise<boolean>;
   thisBrowser: () => Promise<string>;
 };
 
 test('right-clicking a video or an audio offers Box’s downloader, transcript, thumbnail and audio only', { skip: skip ?? false }, async () => {
-  const table = Object.values(await menus(worker)).filter((a) => a.kind === 'run') as Extract<MenuAction, { kind: 'run' }>[];
-  const on = (kind: string) => new Set(table.filter((a) => a.context === kind).map((a) => a.ref));
-  const video = on('video');
-  for (const ref of [
+  // Box in the test home has no yt-dlp, so these come greyed out with that reason; with it they run (menuId).
+  const offers = (kind: string) => worker.evaluate((k) => (globalThis as unknown as { arcade: Arcade }).arcade.offersFor(k), kind);
+  const check = (list: Offered[], kind: string, refs: string[]) => {
+    for (const ref of refs) {
+      const offer = list.find((o) => o.ref === ref);
+      assert.ok(offer, `${ref} isn't on ${kind}: ${list.map((o) => o.ref).join(', ')}`);
+      if (!offer.enabled) assert.match(offer.reason, /yt-dlp/, `${ref} on ${kind} is greyed out for another reason`);
+    }
+  };
+  check(await offers('video'), 'videos', [
     'arcade.box/box:arcade.web.downloader',
     'arcade.box/box:arcade.web.downloader#audio',
     'arcade.box/box:arcade.web.transcript',
     'arcade.box/box:arcade.web.thumbnail',
-  ]) {
-    assert.ok(video.has(ref), `${ref} isn't on videos: ${[...video].join(', ')}`);
-  }
-  const audio = on('audio');
-  for (const ref of ['arcade.box/box:arcade.web.downloader', 'arcade.box/box:arcade.web.downloader#audio', 'arcade.box/box:arcade.web.transcript']) {
-    assert.ok(audio.has(ref), `${ref} isn't on audio: ${[...audio].join(', ')}`);
-  }
+  ]);
+  check(await offers('audio'), 'audio', ['arcade.box/box:arcade.web.downloader', 'arcade.box/box:arcade.web.downloader#audio', 'arcade.box/box:arcade.web.transcript']);
 });
 
 test('selected amounts and quantities show their answer in the menu within 150 ms', { skip: skip ?? false }, async () => {

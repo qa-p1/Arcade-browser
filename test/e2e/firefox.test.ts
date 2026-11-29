@@ -252,12 +252,18 @@ test('Firefox: a site’s Download button is on the page and a real click reache
 });
 
 test('Firefox: videos and audio offer the downloader, transcript, thumbnail and audio only', { skip: skip ?? false }, async () => {
-  const table = Object.values(await menus()).filter((a) => a.kind === 'run') as Extract<MenuAction, { kind: 'run' }>[];
-  const video = new Set(table.filter((a) => a.context === 'video').map((a) => a.ref));
-  for (const ref of ['arcade.box/box:arcade.web.downloader', 'arcade.box/box:arcade.web.downloader#audio', 'arcade.box/box:arcade.web.transcript', 'arcade.box/box:arcade.web.thumbnail']) {
-    assert.ok(video.has(ref), `${ref} isn't on videos`);
-  }
-  assert.ok(table.some((a) => a.context === 'audio' && a.ref === 'arcade.box/box:arcade.web.downloader#audio'), 'audio only on audio');
+  // Box in the test home has no yt-dlp, so these come greyed out with that reason; with it they run.
+  type Offered = { ref: string; enabled: boolean; reason: string };
+  const check = async (kind: string, refs: string[]) => {
+    const list = await bg<Offered[]>(`bg.arcade.offersFor(${JSON.stringify(kind)})`);
+    for (const ref of refs) {
+      const offer = list.find((o) => o.ref === ref);
+      assert.ok(offer, `${ref} isn't on ${kind}: ${list.map((o) => o.ref).join(', ')}`);
+      if (!offer.enabled) assert.match(offer.reason, /yt-dlp/, `${ref} on ${kind} is greyed out for another reason`);
+    }
+  };
+  await check('video', ['arcade.box/box:arcade.web.downloader', 'arcade.box/box:arcade.web.downloader#audio', 'arcade.box/box:arcade.web.transcript', 'arcade.box/box:arcade.web.thumbnail']);
+  await check('audio', ['arcade.box/box:arcade.web.downloader#audio']);
 });
 
 test('Firefox: selected quantities show their answer within 150 ms', { skip: skip ?? false }, async () => {
