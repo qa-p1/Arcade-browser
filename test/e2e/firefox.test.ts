@@ -80,11 +80,18 @@ async function jobIds(): Promise<number[]> {
 }
 
 async function finished(ref: string, before: number[]): Promise<Job> {
-  return wait(
-    `${ref} to finish`,
-    async () => (await bg<Job[]>('bg.arcade.jobs()')).find((j) => j.reference === ref && !before.includes(j.id) && ['done', 'failed', 'cancelled'].includes(j.status)),
-    90_000,
-  );
+  try {
+    return await wait(
+      `${ref} to finish`,
+      async () => (await bg<Job[]>('bg.arcade.jobs()')).find((j) => j.reference === ref && !before.includes(j.id) && ['done', 'failed', 'cancelled'].includes(j.status)),
+      90_000,
+    );
+  } catch (e) {
+    // What the extension knew when it gave up: whether the job started, and how far it got.
+    const jobs = await bg<Job[]>('bg.arcade.jobs()').catch((err: unknown) => `unreadable: ${String(err)}`);
+    const state = await bg<unknown>('bg.arcade.state()').catch((err: unknown) => `unreadable: ${String(err)}`);
+    throw new Error(`${(e as Error).message}; connection ${JSON.stringify(state)}; jobs ${JSON.stringify(jobs)}`);
+  }
 }
 
 /** The form window a click opened: fills it with `script` and presses Run. */

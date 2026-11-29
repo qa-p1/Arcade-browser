@@ -114,18 +114,29 @@ Run the "Tag a release" workflow (`tag.yml`, inputs `tag` and `sha` of a commit 
 `.github/workflows/release.yml`, which checks, builds and publishes:
 
 - `Arcade-browser-chromium-X.Y.Z.zip`, to load unpacked.
-- The Firefox add-on, signed by Mozilla as an unlisted add-on when the repository has the owner's AMO API keys.
-  Set them once from <https://addons.mozilla.org/developers/addon/api/key/>:
+- The Firefox add-on, signed by Mozilla as an unlisted add-on, and `updates.json`, which installed copies check for
+  new versions. Signing uses the owner's AMO API keys from <https://addons.mozilla.org/developers/addon/api/key/>,
+  stored as the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`. Set them from a file rather than the hidden
+  prompt (a paste the prompt misses saves an empty secret that `gh secret list` still lists). Write `amo.env` with
+  two lines, `AMO_JWT_ISSUER=user:…` and `AMO_JWT_SECRET=…`, then:
 
   ```bash
-  gh secret set AMO_JWT_ISSUER --repo qa-p1/Arcade-browser
+  gh secret set -f amo.env --repo qa-p1/Arcade-browser
   ```
 
   ```bash
-  gh secret set AMO_JWT_SECRET --repo qa-p1/Arcade-browser
+  rm amo.env
   ```
 
-  Without them, the release carries an unsigned zip instead (regular Firefox only keeps signed add-ons).
+  Every release run prints both keys' lengths (never the values), and a release without both stops before it
+  publishes anything. To make a release again with the workflow on main (for example after fixing the keys):
+
+  ```bash
+  gh workflow run release.yml --repo qa-p1/Arcade-browser --ref main -f tag=vX.Y.Z
+  ```
+
+  It replaces the files on the existing release. It stops if that release already has the signed add-on, because
+  Mozilla signs each version once.
 - The source zip that goes to Mozilla's reviewers, and `SHA256SUMS`.
 
 A tag with a prerelease part (`v1.0.0-rc.1`) is published as a prerelease (its files carry the rc in their names)
