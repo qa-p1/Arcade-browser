@@ -1,10 +1,11 @@
 # A tag vX.Y.Z (the version in package.json) publishes a GitHub release with:
 #   Arcade-browser-chromium-X.Y.Z.zip   load unpacked in Chrome, Edge, Brave, Vivaldi (same ID everywhere: the
 #                                       manifest's fixed key)
-#   Arcade-browser-firefox-X.Y.Z.xpi    signed by Mozilla as an unlisted add-on with the AMO_JWT_ISSUER and
-#                                       AMO_JWT_SECRET secrets; a release without them stops before publishing
+#   Arcade-browser-firefox-X.Y.Z.xpi    the version listed on Mozilla Add-ons, once Mozilla approves it (sent with
+#                                       the AMO_JWT_ISSUER and AMO_JWT_SECRET secrets); a release without them, or
+#                                       not yet approved, stops before publishing
 #                                       (an rc carries Arcade-browser-firefox-X.Y.Z-rc.N-unsigned.zip instead)
-#   updates.json                        with the signed add-on: where installed copies find it (update_url)
+#   updates.json                        for copies installed from 1.0.0's GitHub file (its update_url)
 #   Arcade-browser-source-X.Y.Z.zip     what Mozilla's reviewers get with the signed add-on
 #   SHA256SUMS
 # A prerelease tag (vX.Y.Z-rc.N) is published as a prerelease and never sent to Mozilla: Firefox versions have no
@@ -32,7 +33,7 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
@@ -59,7 +60,7 @@ jobs:
       - name: Types, unit tests and both builds
         run: npm run check
       - name: Mozilla's add-on checks on the Firefox build
-        run: npx --yes web-ext@10.8.0 lint --self-hosted --source-dir dist/firefox
+        run: npx --yes web-ext@10.8.0 lint --source-dir dist/firefox
       - name: Packages
         run: |
           out="$RUNNER_TEMP/out"
@@ -85,12 +86,21 @@ jobs:
             echo "::error::$TAG already has the signed add-on"; exit 1
           fi
           if [ -n "$AMO_JWT_ISSUER" ] && [ -n "$AMO_JWT_SECRET" ] && [ -z "$PRERELEASE" ]; then
-            npx --yes web-ext@10.8.0 sign --channel unlisted --source-dir dist/firefox \
-              --artifacts-dir "$RUNNER_TEMP/signed" --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
-              --upload-source-code "$OUT/Arcade-browser-source-$VERSION.zip" --approval-timeout 1200000
-            signed=$(ls "$RUNNER_TEMP"/signed/*.xpi)
-            mv "$signed" "$OUT/Arcade-browser-firefox-$VERSION.xpi"
-            # Installed copies find the next version here (the manifest's update_url).
+            # The add-on is listed on Mozilla Add-ons: send this version there once (a rerun finds it already sent),
+            # then wait for Mozilla's review. Approval usually takes minutes; if it takes longer, the run stops here,
+            # before publishing, and the same command later picks up the approved file.
+            if [ "$(python3 scripts/amo.py status "$VERSION")" = missing ]; then
+              npx --yes web-ext@10.8.0 sign --channel listed --amo-metadata amo/metadata.json --source-dir dist/firefox \
+                --artifacts-dir "$RUNNER_TEMP/signed" --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" \
+                --upload-source-code "$OUT/Arcade-browser-source-$VERSION.zip" --approval-timeout 0
+            fi
+            if ! state=$(python3 scripts/amo.py wait "$VERSION" 1800); then
+              echo "::error::Mozilla hasn't approved $VERSION yet ($state). Nothing was published. Run this again later:"
+              echo "::error::gh workflow run release.yml --repo qa-p1/Arcade-browser --ref main -f tag=$TAG"
+              exit 1
+            fi
+            python3 scripts/amo.py download "$VERSION" "$OUT/Arcade-browser-firefox-$VERSION.xpi"
+            # Copies installed from 1.0.0's GitHub file (which had an update_url) find the next version here.
             python3 scripts/updates-json.py "$VERSION" "$OUT/Arcade-browser-firefox-$VERSION.xpi" > "$OUT/updates.json"
             echo "FIREFOX=signed" >> "$GITHUB_ENV"
           else

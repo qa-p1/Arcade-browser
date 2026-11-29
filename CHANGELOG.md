@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.1]
+
+### Changed
+- Firefox, Zen and LibreWolf: the add-on is listed on Mozilla Add-ons, so it can be found and added there, and it
+  updates through Mozilla. Copies added from 1.0.0's file move to 1.0.1 by themselves, and from then on update
+  through Mozilla too. Chrome, Chromium, Edge, Brave and Vivaldi are unchanged.
+
 ## [1.0.0]
 
 The first release: your Arcade apps in Chrome, Chromium, Edge, Brave, Vivaldi, Firefox, Zen and LibreWolf. It needs

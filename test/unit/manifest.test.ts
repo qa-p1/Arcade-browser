@@ -28,7 +28,8 @@ test('Firefox: a background script and the add-on ID', () => {
   assert.deepEqual(m.background, { scripts: ['background.js'] });
   assert.equal(m.browser_specific_settings.gecko.id, FIREFOX_ADDON_ID);
   assert.deepEqual(m.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'] });
-  assert.equal(m.browser_specific_settings.gecko.update_url, 'https://github.com/qa-p1/Arcade-browser/releases/latest/download/updates.json');
+  // Listed on Mozilla Add-ons, which updates it; AMO refuses a listed version with its own update_url.
+  assert.equal('update_url' in m.browser_specific_settings.gecko, false);
 });
 
 test('versions', () => {
