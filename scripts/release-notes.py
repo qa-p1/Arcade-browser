@@ -19,10 +19,8 @@ To update, unzip the new version over the same folder and press the extension's 
 if firefox == "signed":
     gecko = f"""### Firefox, Zen, LibreWolf
 
-Get it from Mozilla Add-ons: <https://addons.mozilla.org/firefox/search/?q=Arcade%20Tools> → **Arcade** →
-**Add to Firefox** (Zen and LibreWolf use the same page). Or open `Arcade-browser-firefox-{version}.xpi` from this
-release in the browser (drag it onto a window) and click **Add**: it's the same file Mozilla approved. Either way it
-updates itself through Mozilla Add-ons."""
+Open `Arcade-browser-firefox-{version}.xpi` in the browser (drag it onto a window, or open the downloaded file)
+and confirm. Mozilla signed it, so it stays installed and updates itself when a newer version is released."""
 else:
     gecko = f"""### Firefox, Zen, LibreWolf
 
@@ -34,7 +32,7 @@ This release isn't signed by Mozilla yet. Regular Firefox only keeps signed add-
   and open the zip as an add-on."""
 
 print(f"""Arcade's actions on images, links, videos, selected text, pages and downloads, from the Arcade apps on your
-computer. It needs **Arcade Tools** 1.1.4 or later, which connects the browser to your apps.
+computer. It needs **Arcade Tools** 1.1 or later, which connects the browser to your apps.
 
 {chromium}
 
