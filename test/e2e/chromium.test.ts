@@ -10,7 +10,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { chromium, type BrowserContext, type Page, type Worker } from 'playwright';
+import { chromium, type BrowserContext, type Locator, type Page, type Worker } from 'playwright';
 import { helperStatus, missing, startFleet, wait, type Fleet } from './fleet.ts';
 import { CHROME_EXTENSION_ID, type Job } from '../../src/protocol.ts';
 import type { MenuAction } from '../../src/menus.ts';
@@ -428,8 +428,7 @@ test('the button over a picture lists the image actions and runs the one chosen'
   await page.mouse.move(400 + 20, 315);
   await new Promise((r) => setTimeout(r, 400));
   assert.equal(await hover.isVisible().catch(() => false), false);
-  await page.mouse.move(200, 150);
-  await hover.waitFor({ state: 'visible', timeout: 10_000 });
+  await pointUntilShown(page, hover, 200, 150);
   const before = await ids();
   await hover.click();
   // The list opens on its first entry; arrow keys move, Enter chooses.
@@ -446,13 +445,25 @@ test('the button over a picture lists the image actions and runs the one chosen'
   await page.close();
 });
 
+// Points at (x, y) until the button over pictures and videos shows. The page script starts watching the pointer once
+// the extension has sent it the page's settings, a moment after the page loads, so one early move can go unseen; a
+// person keeps moving the mouse, and so does this.
+async function pointUntilShown(page: Page, hover: Locator, x: number, y: number): Promise<void> {
+  const until = Date.now() + 10_000;
+  for (let i = 0; ; i++) {
+    await page.mouse.move(x + (i % 2), y);
+    if (await hover.isVisible().catch(() => false)) return;
+    if (Date.now() > until) throw new Error(`no button over the media at ${x},${y} within 10 s`);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
 test('a video gets a Download button that opens the downloader', { skip: skip ?? false }, async () => {
   await useConfig();
   const page = await context.newPage();
   await page.goto(`${origin}/clip`);
   const hover = page.locator('arcade-ext[data-arcade="hover"]');
-  await page.mouse.move(240, 135);
-  await hover.waitFor({ state: 'visible', timeout: 10_000 });
+  await pointUntilShown(page, hover, 240, 135);
   assert.equal((await hover.textContent()) ?? '', '', 'the label lives in the closed shadow root');
   await resetPageResult();
   await hover.click();
