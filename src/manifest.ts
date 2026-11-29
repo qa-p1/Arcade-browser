@@ -13,6 +13,8 @@ export const OMNIBOX_KEYWORD = 'a';
  * Firefox 140 (the current ESR) for `data_collection_permissions`. */
 export const MINIMUM = { chromium: '120', firefox: '140.0' } as const;
 
+/** Where Firefox, Zen and LibreWolf look for a newer signed version (the latest release's updates.json). */
+export const FIREFOX_UPDATES = 'https://github.com/qa-p1/Arcade-browser/releases/latest/download/updates.json';
 
 /** A store version: one to four dot-separated numbers (a prerelease suffix is dropped). */
 export function storeVersion(version: string): string {
@@ -59,8 +61,8 @@ export function manifest(target: Target, version: string): Record<string, unknow
       gecko: {
         id: FIREFOX_ADDON_ID,
         strict_min_version: MINIMUM.firefox,
-        // No update_url: the add-on is listed on Mozilla Add-ons, which updates it (AMO refuses listed versions that
-        // carry one). Copies installed from 1.0.0's GitHub file reach 1.0.1 through that release's updates.json.
+        // Self-distributed add-ons update only through this: each signed release publishes updates.json.
+        update_url: FIREFOX_UPDATES,
         data_collection_permissions: { required: ['none'] },
       },
     },
