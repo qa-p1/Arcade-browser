@@ -5,7 +5,7 @@ buttons, a search-everything popup and download notifications. The extension kno
 is an offer from the Arcade helper that Arcade Tools installs, so new apps and actions appear without an extension
 update.
 
-Work in progress (Arcade everywhere, stage 5). The plan is in
+How to add it and use it: [docs/user/README.md](docs/user/README.md). The design is in
 [Arcade-catalog › dev/everywhere/PLAN.md](https://github.com/qa-p1/Arcade-catalog/blob/main/dev/everywhere/PLAN.md),
 section 4.7.
 
@@ -42,8 +42,12 @@ section 4.7.
 - **Not connected:** without Arcade Tools every menu is one "install Arcade Tools to connect…" entry, and the popup
   says what to do. The first install opens the same page.
 
-Still to come (PLAN 4.7): live results in the menu for selected amounts and dates (needs a fast preview call in the
-helper), and "send to phone" listing your devices (Clipboard's "Send to my devices" is already in the menus).
+- **Live results:** selecting an amount, a quantity, a sum or a date shows the answer as the menu's title ("Arcade:
+  5 mi = 8.05 km"), from a running app's quick answer (Link `live`, Arcade Box's `box.answer`), within 150 ms. Only
+  short selections with a number (or "today", "tomorrow") are asked about; other text never leaves the page.
+- **Send to my devices:** an action that sends to your devices (Arcade Clipboard's) lists them.
+- **Connected:** the extension tells the helper which browser it is in, so Arcade Tools' Everywhere page shows
+  **Connected** per browser.
 
 ## How it talks to Arcade
 

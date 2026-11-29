@@ -4,6 +4,7 @@
 // runs; this script only says which button was pressed, on what.
 
 import { ext } from './api.ts';
+import { mayAnswer } from './live.ts';
 import type { PageSetup, SiteButton } from './sites.ts';
 
 /** What the background answers for a media button. */
@@ -433,6 +434,22 @@ async function load(): Promise<void> {
 
 ext.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && ('settings' in changes || 'browserConfig' in changes)) void load();
+});
+
+// Live results: a selection that may have a quick answer ("5 mi", "12 USD") goes to the background, so the
+// "Arcade" entry on its menu can show the answer. Other selections never leave the page; one that follows a
+// sent one clears the answer.
+let selectionTimer: ReturnType<typeof setTimeout> | undefined;
+let sentSelection = '';
+document.addEventListener('selectionchange', () => {
+  clearTimeout(selectionTimer);
+  selectionTimer = setTimeout(() => {
+    const text = String(document.getSelection() ?? '').trim();
+    const next = mayAnswer(text) ? text : '';
+    if (next === sentSelection) return;
+    sentSelection = next;
+    send({ type: 'page-selection', text: next }).catch(() => {});
+  }, 30);
 });
 
 void load();

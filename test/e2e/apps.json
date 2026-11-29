@@ -2,15 +2,15 @@
   "comment": "The released Arcade apps (and the Firefox) the end-to-end tests run against (scripts/ci/fetch-apps.py). Raise these when a new release changes what the extension sees.",
   "tools": {
     "repo": "qa-p1/Arcade-tools",
-    "tag": "v1.1.2",
-    "asset": "Arcade-Tools_1.1.2_amd64.AppImage",
-    "sha256": "8acea88862b832c1e90813affd41f382d261ccd7d0138446cfd9ef9143f71ab3"
+    "tag": "v1.1.4",
+    "asset": "Arcade-Tools_1.1.4_amd64.AppImage",
+    "sha256": "40a97c8757b17f3253799d75233876eaa0e832f8a423b077a68d733cf62c817f"
   },
   "box": {
     "repo": "qa-p1/Arcade-box",
-    "tag": "v1.0.1",
-    "asset": "Arcade-Box_1.0.1_amd64.AppImage",
-    "sha256": "b8600794d1fb2593afed197284af0a0b67d81c49cc6edd6f17af927a87d751fe"
+    "tag": "v1.0.4",
+    "asset": "Arcade-Box_1.0.4_amd64.AppImage",
+    "sha256": "809c0a041c5936fc4f2957a8275c5c54585a782fb85a8ac2192452dfe3a30e99"
   },
   "firefox": {
     "version": "153.7.0esr",

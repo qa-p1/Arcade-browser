@@ -63,6 +63,15 @@ export interface Offer {
   appName: string;
   /** `<app>/<action>`. */
   ref: string;
+  /** What it does beyond its result (Link 1.1.3 helpers): `sends-to-device` gets the device list. */
+  effects?: string[];
+}
+
+/** One of the user's other devices, from Arcade Clipboard through the helper's `devices`. */
+export interface Device {
+  name: string;
+  platform: string;
+  online: boolean;
 }
 
 export interface Choice {

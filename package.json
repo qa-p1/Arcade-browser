@@ -1,6 +1,6 @@
 {
   "name": "arcade-browser",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Arcade for the browser: every Arcade app's actions on images, links, videos, selected text and pages.",
   "license": "MIT OR Apache-2.0",

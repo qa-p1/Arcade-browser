@@ -75,7 +75,8 @@ export async function startFleet(): Promise<Fleet> {
   const chromiumProfile = join(root, 'config', 'chromium');
   const mozilla = join(root, 'home', '.mozilla');
   mkdirSync(chromiumProfile, { recursive: true });
-  mkdirSync(mozilla, { recursive: true });
+  // A Firefox profile folder: the helper writes Gecko's host file when Firefox (or Zen) is installed (Link 1.1.3).
+  mkdirSync(join(mozilla, 'firefox'), { recursive: true });
 
   const card = join(root, 'arcade', 'apps', 'arcade.box.json');
   // Box's own output, shown if it doesn't start.
@@ -153,4 +154,10 @@ function processesIn(arcadeHome: string): number[] {
     }
   }
   return out;
+}
+
+/** What `arcade-helper status` says about the browsers (Link 1.1.3: `browserList`, with each one's last ping). */
+export function helperStatus(fleet: Fleet): { browserList?: { name: string; family: string; reached: boolean; connected: { at: number; extension: string } | null }[] } {
+  const out = spawnSync(fleet.helper, ['status'], { env: fleet.env, encoding: 'utf8', timeout: 30_000 });
+  return JSON.parse(out.stdout || '{}');
 }

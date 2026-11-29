@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { chromium, type BrowserContext, type Page, type Worker } from 'playwright';
-import { missing, startFleet, wait, type Fleet } from './fleet.ts';
+import { helperStatus, missing, startFleet, wait, type Fleet } from './fleet.ts';
 import { CHROME_EXTENSION_ID, type Job } from '../../src/protocol.ts';
 import type { MenuAction } from '../../src/menus.ts';
 
@@ -485,3 +485,87 @@ test('a finished download lists what Arcade can do with the file and runs it the
   await page.close();
   if (!list.isClosed()) await list.close();
 });
+
+type Offered = { ref: string; enabled: boolean; reason: string };
+
+type Arcade = {
+  offersFor: (kind: string) => Promise<Offered[]>;
+  selectionChanged: (text: string) => Promise<{ text: string; answer: string | null; ms: number; title: string }>;
+  ping: () => Promise<boolean>;
+  thisBrowser: () => Promise<string>;
+};
+
+test('right-clicking a video or an audio offers Box’s downloader, transcript, thumbnail and audio only', { skip: skip ?? false }, async () => {
+  // Box in the test home has no yt-dlp, so these come greyed out with that reason; with it they run (menuId).
+  const offers = (kind: string) => worker.evaluate((k) => (globalThis as unknown as { arcade: Arcade }).arcade.offersFor(k), kind);
+  const check = (list: Offered[], kind: string, refs: string[]) => {
+    for (const ref of refs) {
+      const offer = list.find((o) => o.ref === ref);
+      assert.ok(offer, `${ref} isn't on ${kind}: ${list.map((o) => o.ref).join(', ')}`);
+      if (!offer.enabled) assert.match(offer.reason, /yt-dlp/, `${ref} on ${kind} is greyed out for another reason`);
+    }
+  };
+  check(await offers('video'), 'videos', [
+    'arcade.box/box:arcade.web.downloader',
+    'arcade.box/box:arcade.web.downloader#audio',
+    'arcade.box/box:arcade.web.transcript',
+    'arcade.box/box:arcade.web.thumbnail',
+  ]);
+  check(await offers('audio'), 'audio', ['arcade.box/box:arcade.web.downloader', 'arcade.box/box:arcade.web.downloader#audio', 'arcade.box/box:arcade.web.transcript']);
+});
+
+test('selected amounts and quantities show their answer in the menu within 150 ms', { skip: skip ?? false }, async () => {
+  const live = (text: string) => worker.evaluate((t) => (globalThis as unknown as { arcade: Arcade }).arcade.selectionChanged(t), text);
+  // The first question starts the conversation with Box; the budget is for the selections after it.
+  await live('1 km');
+  const times: number[] = [];
+  for (const [text, expected] of [
+    ['5 mi', /^5 mi = 8\.04672 km$/],
+    ['72 F', /^72 F = 22\.2+\d* C$/],
+    ['6*7', /^6\*7 = 42$/],
+  ] as const) {
+    const answer = await live(text);
+    assert.match(answer.answer ?? '', expected, JSON.stringify(answer));
+    assert.equal(answer.title, `Arcade: ${answer.answer}`);
+    times.push(answer.ms);
+  }
+  assert.ok(Math.max(...times) < 150, `answers took ${times.map((t) => t.toFixed(0)).join(', ')} ms`);
+  // Ordinary text: the plain entry, and it never reaches Box.
+  for (const text of ['hello world', '555-1234']) {
+    const plain = await live(text);
+    assert.equal(plain.answer, null, JSON.stringify(plain));
+    assert.equal(plain.title, 'Arcade: “%s”');
+  }
+});
+
+test('a selection on a page reaches the menu through the page script', { skip: skip ?? false }, async () => {
+  const page = await context.newPage();
+  await page.goto(`${origin}/`);
+  await page.evaluate(() => {
+    const p = document.createElement('p');
+    p.id = 'amount';
+    p.textContent = '5 mi';
+    document.body.append(p);
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  });
+  const shown = await wait(
+    'the answer for the page’s selection',
+    () => worker.evaluate(() => (globalThis as unknown as { arcade: { lastLive: () => { text: string; answer: string | null } | null } }).arcade.lastLive()).then((l) => l?.text === '5 mi' && l),
+    10_000,
+  );
+  assert.equal(shown.answer, '5 mi = 8.04672 km');
+  await page.close();
+});
+
+test('the extension’s ping makes the helper report this browser as connected', { skip: skip ?? false }, async () => {
+  const name = await worker.evaluate(() => (globalThis as unknown as { arcade: Arcade }).arcade.thisBrowser());
+  assert.ok(await worker.evaluate(() => (globalThis as unknown as { arcade: Arcade }).arcade.ping()), 'the helper took the ping');
+  const row = helperStatus(fleet).browserList?.find((b) => b.name === 'Chromium');
+  assert.ok(row, `no Chromium row in ${JSON.stringify(helperStatus(fleet))} (this browser says it is ${name})`);
+  assert.equal(row.reached, true);
+  assert.ok(row.connected && row.connected.at > Date.now() / 1000 - 120, JSON.stringify(row));
+});
+
