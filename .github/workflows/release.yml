@@ -15,6 +15,8 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # tag.yml starts it on the tag it made (a tag pushed by a workflow starts nothing by itself).
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -36,6 +38,7 @@ jobs:
       - run: npm ci
       - name: The tag names package.json's version
         run: |
+          [[ "$GITHUB_REF" == refs/tags/v* ]] || { echo "::error::run this on a release tag"; exit 1; }
           version="$(node -p 'require("./package.json").version')"
           if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
             echo "::error::tag $GITHUB_REF_NAME, but package.json says $version"
