@@ -109,7 +109,9 @@ Licensed under either of [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at 
 
 ## Releases
 
-Push a tag `vX.Y.Z` matching `package.json`'s version. `.github/workflows/release.yml` checks, builds and publishes:
+Run the "Tag a release" workflow (`tag.yml`, inputs `tag` and `sha` of a commit on main) with `vX.Y.Z-rc.N` first, then
+`vX.Y.Z` on the same commit once the rc is checked; `X.Y.Z` must be `package.json`'s version. It starts
+`.github/workflows/release.yml`, which checks, builds and publishes:
 
 - `Arcade-browser-chromium-X.Y.Z.zip`, to load unpacked.
 - The Firefox add-on, signed by Mozilla as an unlisted add-on when the repository has the owner's AMO API keys.
@@ -126,5 +128,6 @@ Push a tag `vX.Y.Z` matching `package.json`'s version. `.github/workflows/releas
   Without them, the release carries an unsigned zip instead (regular Firefox only keeps signed add-ons).
 - The source zip that goes to Mozilla's reviewers, and `SHA256SUMS`.
 
-A tag with a prerelease part (`v0.2.0-rc.1`) is published as a prerelease and never sent to Mozilla. Firefox
+A tag with a prerelease part (`v1.0.0-rc.1`) is published as a prerelease (its files carry the rc in their names)
+and never sent to Mozilla. Firefox
 versions have no prerelease part, so an rc would use up that version number there.
