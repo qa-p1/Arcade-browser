@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { ADDON_UUID, launchFirefox, type Firefox } from './bidi.ts';
-import { missing, startFleet, wait, type Fleet } from './fleet.ts';
+import { helperStatus, missing, startFleet, wait, type Fleet } from './fleet.ts';
 import { FIREFOX_ADDON_ID, type Job } from '../../src/protocol.ts';
 import type { MenuAction } from '../../src/menus.ts';
 
@@ -249,4 +249,28 @@ test('Firefox: a site’s Download button is on the page and a real click reache
   if (result.needs) assert.match(result.needs, /yt-dlp/);
   else assert.equal(result.form, true, JSON.stringify(result));
   await ff.send('browsingContext.close', { context: page });
+});
+
+test('Firefox: videos and audio offer the downloader, transcript, thumbnail and audio only', { skip: skip ?? false }, async () => {
+  const table = Object.values(await menus()).filter((a) => a.kind === 'run') as Extract<MenuAction, { kind: 'run' }>[];
+  const video = new Set(table.filter((a) => a.context === 'video').map((a) => a.ref));
+  for (const ref of ['arcade.box/box:arcade.web.downloader', 'arcade.box/box:arcade.web.downloader#audio', 'arcade.box/box:arcade.web.transcript', 'arcade.box/box:arcade.web.thumbnail']) {
+    assert.ok(video.has(ref), `${ref} isn't on videos`);
+  }
+  assert.ok(table.some((a) => a.context === 'audio' && a.ref === 'arcade.box/box:arcade.web.downloader#audio'), 'audio only on audio');
+});
+
+test('Firefox: selected quantities show their answer within 150 ms', { skip: skip ?? false }, async () => {
+  type Live = { answer: string | null; ms: number; title: string };
+  await bg<Live>(`bg.arcade.selectionChanged('1 km')`);
+  const answer = await bg<Live>(`bg.arcade.selectionChanged('5 mi')`);
+  assert.equal(answer.answer, '5 mi = 8.04672 km', JSON.stringify(answer));
+  assert.ok(answer.ms < 150, `took ${answer.ms} ms`);
+  assert.equal((await bg<Live>(`bg.arcade.selectionChanged('hello')`)).answer, null);
+});
+
+test('Firefox: the ping makes the helper report Firefox as connected', { skip: skip ?? false }, async () => {
+  assert.equal(await bg<boolean>('bg.arcade.ping()'), true);
+  const row = helperStatus(fleet).browserList?.find((b) => b.name === 'Firefox');
+  assert.ok(row?.connected, JSON.stringify(helperStatus(fleet)));
 });

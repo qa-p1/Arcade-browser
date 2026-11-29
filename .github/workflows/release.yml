@@ -5,6 +5,7 @@
 #                                       AMO_JWT_ISSUER and AMO_JWT_SECRET (gh secret set); otherwise
 #                                       Arcade-browser-firefox-X.Y.Z-unsigned.zip, for Firefox Developer Edition
 #                                       or Nightly with signing turned off, or about:debugging
+#   updates.json                        with the signed add-on: where installed copies find it (update_url)
 #   Arcade-browser-source-X.Y.Z.zip     what Mozilla's reviewers get with the signed add-on
 #   SHA256SUMS
 # A prerelease tag (vX.Y.Z-rc.N) is published as a prerelease and never sent to Mozilla: Firefox versions have no
@@ -45,7 +46,7 @@ jobs:
       - name: Types, unit tests and both builds
         run: npm run check
       - name: Mozilla's add-on checks on the Firefox build
-        run: npx --yes web-ext@10.8.0 lint --source-dir dist/firefox
+        run: npx --yes web-ext@10.8.0 lint --self-hosted --source-dir dist/firefox
       - name: Packages
         run: |
           out="$RUNNER_TEMP/out"
@@ -64,6 +65,8 @@ jobs:
               --upload-source-code "$OUT/Arcade-browser-source-$VERSION.zip" --approval-timeout 1200000
             signed=$(ls "$RUNNER_TEMP"/signed/*.xpi)
             mv "$signed" "$OUT/Arcade-browser-firefox-$VERSION.xpi"
+            # Installed copies find the next version here (the manifest's update_url).
+            python3 scripts/updates-json.py "$VERSION" "$OUT/Arcade-browser-firefox-$VERSION.xpi" > "$OUT/updates.json"
             echo "FIREFOX=signed" >> "$GITHUB_ENV"
           else
             (cd dist/firefox && zip -q -r -X "$OUT/Arcade-browser-firefox-$VERSION-unsigned.zip" .)

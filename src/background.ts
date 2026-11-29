@@ -21,6 +21,8 @@ import {
 import { HOST_NAME, MAX_DATA, TOOLS_RELEASES, type BrowserItem, type FormAnswer, type Hello, type Job, type Offer, type Prefs } from './protocol.ts';
 import { entries, omniboxPage, omniboxSuggestions, PALETTE_ITEMS, type Entry, type OmniboxSuggestion } from './search.ts';
 import { rememberable, type Values } from './form.ts';
+import { browserName, HELPER_BUDGET_MS, liveTitle, mayAnswer } from './live.ts';
+import type { Device } from './protocol.ts';
 
 const client = new HelperClient(
   () => ext.runtime.connectNative(HOST_NAME) as unknown as PortLike,
@@ -79,12 +81,40 @@ async function offersFor(kind: ContextKind): Promise<Offer[][]> {
   );
 }
 
+/** This browser's name, as Arcade Tools shows it. */
+async function thisBrowser(): Promise<string> {
+  const info = TARGET === 'firefox' ? await (ext.runtime as unknown as { getBrowserInfo?: () => Promise<{ name: string }> }).getBrowserInfo?.() : undefined;
+  const nav = navigator as Navigator & { userAgentData?: { brands: { brand: string }[] }; brave?: unknown };
+  return browserName({ firefoxName: info?.name, brands: nav.userAgentData?.brands, brave: Boolean(nav.brave) });
+}
+
+/** Tells the helper this browser has the extension, for Arcade Tools' "Connected". Older helpers don't know it. */
+async function ping(): Promise<boolean> {
+  try {
+    await client.request('ping', { browser: await thisBrowser(), version: ext.runtime.getManifest().version });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The user's other devices (Arcade Clipboard), for actions that send to them; none when it can't say. */
+async function devices(): Promise<Device[]> {
+  try {
+    return (await client.request<{ devices?: Device[] }>('devices', {}, 3_000)).devices ?? [];
+  } catch {
+    return [];
+  }
+}
+
 async function rebuildNow(): Promise<void> {
   pageOffers.clear();
   const trees: [(typeof CONTEXTS)[number], MenuNode[]][] = [];
   try {
     hello = await client.request<Hello>('hello');
-    for (const context of CONTEXTS) trees.push([context, buildTree(context.kind, merge(await offersFor(context.kind)))]);
+    void ping();
+    const known = await devices();
+    for (const context of CONTEXTS) trees.push([context, buildTree(context.kind, merge(await offersFor(context.kind)), known)]);
   } catch (e) {
     console.warn('Arcade helper:', e instanceof Error ? e.message : e);
     trees.length = 0;
@@ -253,9 +283,10 @@ async function answer(message: PageMessage): Promise<unknown> {
       } catch {
         // The state says why.
       }
+      const pinged = client.state === 'connected' ? await ping() : false;
       let hostAccess = true;
       if (TARGET === 'firefox') hostAccess = await ext.permissions.contains({ origins: ['<all_urls>'] });
-      return { state: client.state, detail: client.detail, hello, jobs: watcher.jobs, tools: TOOLS_RELEASES, hostAccess, target: TARGET };
+      return { state: client.state, detail: client.detail, hello, jobs: watcher.jobs, tools: TOOLS_RELEASES, hostAccess, target: TARGET, pinged };
     }
     case 'pending': {
       const key = `pending:${message.token}`;
@@ -387,7 +418,42 @@ ext.omnibox.setDefaultSuggestion({ description: 'Search your Arcade actions' });
 ext.omnibox.onInputChanged.addListener((text, suggest) => void omniboxInput(text).then(suggest));
 ext.omnibox.onInputEntered.addListener((text) => void omniboxEnter(text));
 
-const PAGE_MESSAGES = new Set(['page-setup', 'page-button', 'page-media-offers', 'page-media-run']);
+const PAGE_MESSAGES = new Set(['page-setup', 'page-button', 'page-media-offers', 'page-media-run', 'page-selection']);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Live results on selected text (live.ts)
+
+interface Live {
+  text: string;
+  answer: string | null;
+  /** From the selection reaching the background to the menu entry showing it. */
+  ms: number;
+  title: string;
+}
+let lastLive: Live | null = null;
+let liveRun = 0;
+
+/** The selection changed: ask for a quick answer and put it in the selection menu's title. */
+async function selectionChanged(text: string): Promise<Live> {
+  const run = ++liveRun;
+  const started = performance.now();
+  let answer: string | null = null;
+  if (mayAnswer(text)) {
+    try {
+      answer = (await client.request<{ answer?: string }>('answer', { text, budgetMs: HELPER_BUDGET_MS }, 1_000)).answer ?? null;
+    } catch {
+      // An older helper, or not connected: the plain entry.
+    }
+  }
+  const title = liveTitle(answer);
+  if (run === liveRun) {
+    // The selection menu exists only while something is offered for text.
+    await ext.contextMenus.update('top-selection', { title }).catch(() => {});
+  }
+  const live = { text, answer, ms: performance.now() - started, title };
+  if (run === liveRun) lastLive = live;
+  return live;
+}
 
 ext.runtime.onMessage.addListener((message: PageMessage | ContentMessage, sender, sendResponse) => {
   if (sender.id !== ext.runtime.id || !message || typeof message !== 'object' || !('type' in message)) return false;
@@ -410,6 +476,7 @@ ext.runtime.onMessage.addListener((message: PageMessage | ContentMessage, sender
 /** What the script on a web page sends. */
 type ContentMessage =
   | { type: 'page-setup' }
+  | { type: 'page-selection'; text: string }
   | { type: 'page-button'; button: string }
   | { type: 'page-media-offers'; kind: 'image'; src: string }
   | { type: 'page-media-run'; kind: 'image' | 'video'; src: string; ref?: string };
@@ -531,6 +598,10 @@ async function fromPage(message: ContentMessage, sender: chrome.runtime.MessageS
   switch (message.type) {
     case 'page-setup':
       return pageSetup(pageUrl);
+    case 'page-selection': {
+      const live = await selectionChanged(typeof message.text === 'string' ? message.text.slice(0, 200) : '');
+      return { answer: live.answer };
+    }
     case 'page-button': {
       const setup = setupFor(await browserConfig(), pageUrl, await settings());
       const button = setup.buttons.find((b) => b.id === message.button);
@@ -679,4 +750,8 @@ void (async () => {
   },
   imageOffers: async () => shortlist(await answersFor('image')).map(({ offer }) => ({ ref: offer.ref, oneClick: Boolean(offer.oneClick) })),
   downloaded,
+  selectionChanged,
+  lastLive: () => lastLive,
+  ping,
+  thisBrowser,
 };

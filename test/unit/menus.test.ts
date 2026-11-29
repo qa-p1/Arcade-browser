@@ -115,3 +115,27 @@ test('the not-connected entry', () => {
   assert.deepEqual(connectTree('missing').action, { kind: 'connect' });
   assert.match(connectTree('denied').title, /refused/);
 });
+
+test('an action that sends to devices lists them; others and a closed list stay plain', () => {
+  const send = offer('arcade.clipboard/clipboard.add', { title: 'Send to my devices', effects: ['sends-to-device'], rank: 70 });
+  const keep = offer('arcade.shelf/shelf.keep', { title: 'Keep on Shelf', rank: 70 });
+  const devices = [
+    { name: 'Pixel 9', platform: 'android', online: true },
+    { name: 'Work laptop', platform: 'windows', online: false },
+  ];
+  const tree = buildTree('link', merge([[send, keep]]), devices);
+  const node = tree.find((n) => n.title === 'Send to my devices')!;
+  assert.deepEqual(titles(node.children!), ['All my devices (2)', '---', 'Pixel 9', 'Work laptop (offline, gets it later)']);
+  assert.equal(node.children![0]!.action?.kind, 'run');
+  assert.equal(node.children![0]!.action && 'ref' in node.children![0]!.action ? node.children![0]!.action.ref : '', send.ref);
+  assert.ok(node.children!.slice(2).every((d) => !d.enabled && !d.action), 'device rows are information');
+  assert.equal(tree.find((n) => n.title === 'Keep on Shelf')!.children, undefined);
+  // One device: one entry naming it.
+  assert.deepEqual(titles(buildTree('link', merge([[send]]), devices.slice(0, 1)).find((n) => n.title === 'Send to my devices')!.children!), ['Send to Pixel 9', '---', 'Pixel 9']);
+  // No devices known (Clipboard closed): the plain entry.
+  assert.equal(buildTree('link', merge([[send]])).find((n) => n.title === 'Send to my devices')!.action?.kind, 'run');
+  // Past Clipboard's limits: greyed with the reason, no list.
+  const tooBig = offer('arcade.clipboard/clipboard.add', { title: 'Send to my devices', effects: ['sends-to-device'], enabled: false, reason: 'larger than 16 MB' });
+  const greyed = buildTree('link', merge([[tooBig]]), devices).find((n) => n.title.startsWith('Send to my devices'))!;
+  assert.deepEqual([greyed.title, greyed.enabled, greyed.children], ['Send to my devices (larger than 16 MB)', false, undefined]);
+});

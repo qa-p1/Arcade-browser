@@ -13,13 +13,14 @@ chromium = f"""### Chrome, Chromium, Edge, Brave, Vivaldi
 2. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
 3. Choose **Load unpacked** and pick the folder.
 
-To update, unzip the new version over the same folder and press the extension's reload button."""
+To update, unzip the new version over the same folder and press the extension's reload button. Arcade Tools'
+**Everywhere** page does the unzipping and opens the extensions page for you (**Add to Chrome**, and so on)."""
 
 if firefox == "signed":
     gecko = f"""### Firefox, Zen, LibreWolf
 
 Open `Arcade-browser-firefox-{version}.xpi` in the browser (drag it onto a window, or open the downloaded file)
-and confirm. Mozilla signed it, so it stays installed and updates when you open a newer one."""
+and confirm. Mozilla signed it, so it stays installed and updates itself when a newer version is released."""
 else:
     gecko = f"""### Firefox, Zen, LibreWolf
 

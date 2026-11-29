@@ -2,7 +2,7 @@
 // page, a PDF), filled from the helper's offers. Chromium has no "menu is opening" event, so the menus are built
 // ahead of time from each kind's types and rebuilt when the apps change.
 
-import type { Item, Offer, Surface } from './protocol.ts';
+import type { Device, Item, Offer, Surface } from './protocol.ts';
 
 /** The browser's own names for where a menu entry shows. */
 export type MenuContextType = 'image' | 'link' | 'video' | 'audio' | 'selection' | 'page';
@@ -117,7 +117,26 @@ export function merge(answers: Offer[][]): Answer[] {
   return out;
 }
 
-function entry(context: ContextKind, { offer, query }: Answer): MenuNode {
+/** An action that sends to the user's devices lists them: "Send to my devices ▸ All my devices (2) · Pixel 9 ·
+ * Work laptop (offline)". The app sends to every device it is paired with, so the devices are shown, not picked. */
+function withDevices(node: MenuNode, offer: Offer, devices: Device[]): MenuNode {
+  if (!node.enabled || !node.action || devices.length === 0 || !offer.effects?.includes('sends-to-device')) return node;
+  return {
+    title: node.title,
+    enabled: true,
+    children: [
+      { title: devices.length === 1 ? `Send to ${devices[0]!.name}` : `All my devices (${devices.length})`, enabled: true, action: node.action },
+      { title: '', enabled: true, separator: true },
+      ...devices.map((d) => ({ title: d.online ? d.name : `${d.name} (offline, gets it later)`, enabled: false })),
+    ],
+  };
+}
+
+function entry(context: ContextKind, answer: Answer, devices: Device[] = []): MenuNode {
+  return withDevices(plainEntry(context, answer), answer.offer, devices);
+}
+
+function plainEntry(context: ContextKind, { offer, query }: Answer): MenuNode {
   const app = offer.install?.startsWith('app:') ? offer.install.slice(4) : '';
   if (!offer.enabled && app) {
     return { title: `${offer.title} (install ${offer.appName})`, enabled: true, action: { kind: 'install', app, appName: offer.appName } };
@@ -134,14 +153,14 @@ function entry(context: ContextKind, { offer, query }: Answer): MenuNode {
 
 /** Pinned, the user's defaults and the strongest matches first; the rest in their groups ("Images ▸ …"), other
  * apps' ways of doing the same job under "Other apps", and "More…" last. Empty when nothing is offered. */
-export function buildTree(context: ContextKind, answers: Answer[]): MenuNode[] {
+export function buildTree(context: ContextKind, answers: Answer[], devices: Device[] = []): MenuNode[] {
   if (answers.length === 0) return [];
   const sorted = [...answers].sort((a, b) => order(a.offer, b.offer));
   const quick = sorted.filter((a) => a.offer.enabled && !a.offer.other && (a.offer.pinned || a.offer.preferred || a.offer.rank >= 60)).slice(0, QUICK_LIMIT);
   const rest = sorted.filter((a) => !quick.includes(a));
-  const nodes: MenuNode[] = quick.map((a) => entry(context, a));
+  const nodes: MenuNode[] = quick.map((a) => entry(context, a, devices));
   if (sorted.length <= FLAT_LIMIT) {
-    nodes.push(...rest.map((a) => entry(context, a)));
+    nodes.push(...rest.map((a) => entry(context, a, devices)));
   } else {
     const groups = new Map<string, Answer[]>();
     for (const a of rest) {
@@ -152,8 +171,8 @@ export function buildTree(context: ContextKind, answers: Answer[]): MenuNode[] {
     if (nodes.length > 0 && names.length > 0) nodes.push({ title: '', enabled: true, separator: true });
     for (const name of names) {
       const members = groups.get(name) ?? [];
-      if (members.length === 1 && name !== OTHER_APPS) nodes.push(entry(context, members[0]!));
-      else nodes.push({ title: name, enabled: true, children: members.map((a) => entry(context, a)) });
+      if (members.length === 1 && name !== OTHER_APPS) nodes.push(entry(context, members[0]!, devices));
+      else nodes.push({ title: name, enabled: true, children: members.map((a) => entry(context, a, devices)) });
     }
   }
   nodes.push({ title: '', enabled: true, separator: true });
