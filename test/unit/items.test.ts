@@ -51,6 +51,29 @@ test('an SVG is a file/svg and a linked PDF a file/pdf', async () => {
   assert.deepEqual([item!.type, (item as { name: string }).name], ['file/pdf', 'Report 2026.pdf']);
 });
 
+test('a sign-in page sent in place of a picture is refused, and a page as itself is not', async () => {
+  const page = () => serve('<!doctype html><title>Sign in</title>', { 'content-type': 'text/html; charset=utf-8' }).fetcher;
+  await assert.rejects(buildItems({ type: 'file/image' }, { context: 'image', srcUrl: 'https://x/a.png' }, page()), /web page instead of the file/);
+  const [item] = await buildItems({ type: 'file/any' }, { context: 'link', linkUrl: 'https://x/a.html' }, page());
+  assert.equal(item!.type, 'file/any');
+});
+
+test('a file of unknown size is dropped as soon as it passes the limit', async () => {
+  let sent = 0;
+  const endless = async () =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          sent += 1024 * 1024;
+          controller.enqueue(new Uint8Array(1024 * 1024));
+        },
+      }),
+      { headers: { 'content-type': 'video/mp4' } },
+    );
+  await assert.rejects(buildItems({ type: 'file/video' }, { context: 'video', srcUrl: 'https://x/live.mp4' }, endless), /larger than 48 MB/);
+  assert.ok(sent <= 52 * 1024 * 1024, `${sent} bytes were read`);
+});
+
 test('streams, failures and oversized files are refused in plain words', async () => {
   await assert.rejects(buildItems({ type: 'file/video' }, { context: 'video', srcUrl: 'blob:https://x/1' }, none), /plays in pieces/);
   await assert.rejects(buildItems({ type: 'file/image' }, { context: 'image', srcUrl: 'https://x/a.png' }, serve('', {}, 404).fetcher), /answered 404/);

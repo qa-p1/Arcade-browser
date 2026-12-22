@@ -297,7 +297,21 @@ function inside(r: DOMRect, x: number, y: number): boolean {
   return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
+let pointer: { clientX: number; clientY: number } | null = null;
+
+/** Looks at the page once per frame at most: a mouse can report hundreds of moves a second. */
 function onMove(e: PointerEvent): void {
+  const waiting = pointer !== null;
+  pointer = { clientX: e.clientX, clientY: e.clientY };
+  if (waiting) return;
+  requestAnimationFrame(() => {
+    const at = pointer;
+    pointer = null;
+    if (at) pointedAt(at);
+  });
+}
+
+function pointedAt(e: { clientX: number; clientY: number }): void {
   if (!setup.hover) return;
   const overFloat = floating && floating.host.style.display !== 'none' && inside(floating.host.getBoundingClientRect(), e.clientX, e.clientY);
   if (overFloat || floating?.menu) {
@@ -393,7 +407,10 @@ async function pressed(media: Media): Promise<void> {
     const at = items.indexOf((menu.getRootNode() as ShadowRoot).activeElement as HTMLButtonElement);
     if (e.key === 'ArrowDown') items[(at + 1) % items.length]?.focus();
     else if (e.key === 'ArrowUp') items[(at - 1 + items.length) % items.length]?.focus();
-    else if (e.key === 'Escape') closeMenu();
+    else if (e.key === 'Escape') {
+      closeMenu();
+      f.button.focus();
+    }
     else return;
     e.preventDefault();
   });
@@ -402,18 +419,23 @@ async function pressed(media: Media): Promise<void> {
 
 let hoverOn = false;
 
+/** A press outside the open menu closes it. */
+function onDown(e: PointerEvent): void {
+  if (floating?.menu && e.target !== floating.host) closeMenu();
+}
+
 function watchHover(): void {
   if (setup.hover && !hoverOn) {
     hoverOn = true;
     document.addEventListener('pointermove', onMove, { passive: true, capture: true });
     addEventListener('scroll', position, { passive: true, capture: true });
     addEventListener('resize', position, { passive: true });
-    document.addEventListener('pointerdown', (e) => {
-      if (floating?.menu && e.target !== floating.host) closeMenu();
-    }, true);
+    document.addEventListener('pointerdown', onDown, true);
   } else if (!setup.hover && hoverOn) {
     hoverOn = false;
     document.removeEventListener('pointermove', onMove, { capture: true });
+    document.removeEventListener('pointerdown', onDown, true);
+    clearTimeout(hideTimer);
     removeEventListener('scroll', position, { capture: true });
     removeEventListener('resize', position);
     hide();

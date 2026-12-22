@@ -35,7 +35,25 @@ let query = params.get('q') ?? '';
 let wanted = params.get('ref');
 const jobsEl = h('div', { class: 'list', id: 'jobs' });
 const resultsEl = h('div', { id: 'results' });
+const problemEl = h('p', { class: 'error', id: 'problem', role: 'alert' });
+const clearEl = h('button', { class: 'btn sm ghost', id: 'clear', onclick: () => void attempt(ask({ type: 'dismiss' })) }, 'Clear finished');
 const body = h('div', { class: 'fields', id: 'body' });
+
+/** Waits for something a button started; a failure is said above the results instead of nowhere. */
+async function attempt(work: Promise<unknown>): Promise<void> {
+  problemEl.textContent = '';
+  try {
+    await work;
+  } catch (e) {
+    problemEl.textContent = e instanceof Error ? e.message : String(e);
+  }
+}
+
+async function copy(button: HTMLButtonElement, text: string): Promise<void> {
+  await navigator.clipboard.writeText(text);
+  button.textContent = 'Copied';
+  setTimeout(() => (button.textContent = 'Copy'), 1500);
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Connection
@@ -100,7 +118,8 @@ function jobRow(job: Job): HTMLElement {
       'div',
       { class: 'row-main' },
       h('div', { class: 'row-title' }, job.title, job.status === 'failed' ? h('span', { class: 'badge' }, 'Failed') : null),
-      h('div', { class: 'row-sub' }, `${job.app} · ${line}`),
+      // A text result has its own box below; saying it here too would show it twice.
+      h('div', { class: 'row-sub' }, texts.length && !files.length ? job.app : `${job.app} · ${line}`),
       running && typeof job.fraction === 'number'
         ? h('div', { class: 'job-progress' }, h('div', { style: `width:${Math.round(Math.max(0, Math.min(1, job.fraction)) * 100)}%` }))
         : // Working with no number yet (looking up a video, a step with no measure): a bar that keeps moving.
@@ -113,16 +132,17 @@ function jobRow(job: Job): HTMLElement {
     h(
       'div',
       { class: 'row-end' },
-      texts.length ? h('button', { class: 'btn sm', onclick: () => void navigator.clipboard.writeText(texts[0]!) }, 'Copy') : null,
+      texts.length ? h('button', { class: 'btn sm', onclick: (e) => void attempt(copy(e.currentTarget as HTMLButtonElement, texts[0]!)) }, 'Copy') : null,
       running
-        ? h('button', { class: 'btn sm ghost', onclick: () => void ask({ type: 'cancel', job: job.id }) }, 'Cancel')
-        : h('button', { class: 'btn sm ghost', title: 'Remove from the list', onclick: () => void ask({ type: 'dismiss', job: job.id }) }, 'Clear'),
+        ? h('button', { class: 'btn sm ghost', onclick: () => void attempt(ask({ type: 'cancel', job: job.id })) }, 'Cancel')
+        : h('button', { class: 'btn sm ghost', title: 'Remove from the list', onclick: () => void attempt(ask({ type: 'dismiss', job: job.id })) }, 'Clear'),
     ),
   );
 }
 
 function renderJobs(jobs: Job[]): void {
   const recent = jobs.slice(0, 20);
+  clearEl.style.display = jobs.some(isFinished) ? '' : 'none';
   if (recent.length === 0) fill(jobsEl, h('div', { class: 'empty' }, 'Right-click a picture, a link, selected text or the page, or search above.'));
   else fill(jobsEl, recent.map(jobRow));
 }
@@ -154,7 +174,8 @@ function needs(entry: Entry): string {
   }
 }
 
-function actionRow(entry: Entry): HTMLElement {
+/** `next`: what Enter in the search runs. */
+function actionRow(entry: Entry, next = false): HTMLElement {
   const { offer } = entry;
   const sub = [offer.appName, offer.group, needs(entry) && `on ${needs(entry)}`].filter(Boolean).join(' · ');
   return h(
@@ -162,16 +183,17 @@ function actionRow(entry: Entry): HTMLElement {
     { class: 'row selectable-row', 'data-ref': offer.ref },
     h(
       'button',
-      { class: 'row-main link-row', disabled: !offer.enabled, title: offer.reason ?? '', onclick: () => void openAction(entry) },
+      { class: 'row-main link-row', disabled: !offer.enabled, title: offer.reason ?? '', onclick: () => void attempt(openAction(entry)) },
       h('div', { class: 'row-title' }, offer.title),
       h('div', { class: 'row-sub' }, offer.enabled ? sub : `${sub} · ${offer.reason ?? 'unavailable'}`),
     ),
     h(
       'div',
       { class: 'row-end' },
+      next ? h('kbd', { class: 'key-chip', 'aria-hidden': 'true' }, '↵') : null,
       h(
         'button',
-        { class: `btn sm ghost${isPinned(offer.ref) ? ' active' : ''}`, title: isPinned(offer.ref) ? 'Unpin from the menus' : 'Pin to the top of the menus', onclick: () => void togglePin(offer.ref) },
+        { 'aria-pressed': String(isPinned(offer.ref)), 'aria-label': `Pin ${offer.title}`, class: `btn sm ghost${isPinned(offer.ref) ? ' active' : ''}`, title: isPinned(offer.ref) ? 'Unpin from the menus' : 'Pin to the top of the menus', onclick: () => void attempt(togglePin(offer.ref)) },
         isPinned(offer.ref) ? 'Pinned' : 'Pin',
       ),
     ),
@@ -183,9 +205,10 @@ function renderResults(): void {
   if (!status || status.state !== 'connected') return fill(resultsEl);
   if (query.trim()) {
     const found = search(catalog, query);
+    const first = found.find((e) => e.offer.enabled);
     fill(
       resultsEl,
-      found.length ? h('div', { class: 'list' }, found.map(actionRow)) : h('div', { class: 'empty' }, `No action matches “${query}”.`),
+      found.length ? h('div', { class: 'list' }, found.map((e) => actionRow(e, e === first))) : h('div', { class: 'empty' }, `No action matches “${query}”.`),
     );
     return;
   }
@@ -195,8 +218,26 @@ function renderResults(): void {
         .sort((a, b) => Number(isPinned(b.offer.ref)) - Number(isPinned(a.offer.ref)) || b.offer.rank - a.offer.rank)
         .slice(0, 5)
     : [];
-  fill(resultsEl, forPage.length ? [h('div', { class: 'section-head' }, h('h2', {}, 'This page')), h('div', { class: 'list' }, forPage.map(actionRow))] : null);
+  fill(resultsEl, forPage.length ? [h('div', { class: 'section-head' }, h('h2', {}, 'This page')), h('div', { class: 'list' }, forPage.map((e) => actionRow(e)))] : null);
 }
+
+/** Enter in the search opens the first match; the arrow keys walk from the search through the actions and back. */
+function onKeys(e: KeyboardEvent): void {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const search = body.querySelector<HTMLInputElement>('#search');
+  const rows = [...resultsEl.querySelectorAll<HTMLButtonElement>('.link-row:not(:disabled)')];
+  if (!search || !rows.length) return;
+  const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+  const inSearch = document.activeElement === search;
+  if (!inSearch && at < 0) return;
+  if (e.key === 'Enter' && inSearch && query.trim()) rows[0]!.click();
+  else if (e.key === 'ArrowDown') rows[Math.min(at + 1, rows.length - 1)]!.focus();
+  else if (e.key === 'ArrowUp' && at === 0) search.focus();
+  else if (e.key === 'ArrowUp' && at > 0) rows[at - 1]!.focus();
+  else return;
+  e.preventDefault();
+}
+document.addEventListener('keydown', onKeys);
 
 async function remembered(ref: string): Promise<Values> {
   const key = `values:${ref}`;
@@ -281,6 +322,7 @@ async function home(): Promise<void> {
   const searchInput = h('input', {
     id: 'search',
     type: 'search',
+    'aria-label': 'Search every Arcade action',
     placeholder: 'Search every Arcade action',
     autocomplete: 'off',
     oninput: (e) => {
@@ -292,9 +334,10 @@ async function home(): Promise<void> {
   fill(
     body,
     s.state === 'connected' ? h('label', { class: 'search-field' }, searchInput) : null,
+    problemEl,
     resultsEl,
     s.state === 'connected'
-      ? h('div', { class: 'section-head' }, h('h2', {}, 'Recent'), h('button', { class: 'btn sm ghost', onclick: () => void ask({ type: 'dismiss' }) }, 'Clear finished'))
+      ? h('div', { class: 'section-head' }, h('h2', {}, 'Recent'), clearEl)
       : null,
     s.state === 'connected' ? jobsEl : null,
   );
@@ -329,7 +372,7 @@ async function load(): Promise<void> {
   if (first || !body.querySelector('form')) await home();
   const entry = wanted ? catalog.find((e) => e.offer.ref === wanted) : undefined;
   wanted = null;
-  if (entry) await openAction(entry);
+  if (entry) await attempt(openAction(entry));
 }
 
 async function retry(): Promise<void> {
@@ -357,10 +400,13 @@ ext.runtime.onMessage.addListener((message: { type?: string; jobs?: Job[] }) => 
 // Other apps' jobs (the file menu's) aren't followed by the background; look again while any is unfinished.
 setInterval(() => {
   if (status?.state === 'connected' && status.jobs.some((j) => !isFinished(j))) {
-    void ask<Status>({ type: 'status' }).then((s) => {
-      status = s;
-      renderJobs(s.jobs);
-    });
+    ask<Status>({ type: 'status' }).then(
+      (s) => {
+        status = s;
+        renderJobs(s.jobs);
+      },
+      () => {}, // The next look says more.
+    );
   }
 }, 1500);
 

@@ -29,11 +29,18 @@ details.advanced > summary { color: var(--muted); font-size: var(--fs-small); ma
 @keyframes job-progress-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 @media (prefers-reduced-motion: reduce) { .job-progress.indeterminate > div { animation: none; width: 100%; opacity: .4; } }
 .job-text { margin-top: var(--sp-6); padding: var(--sp-6) var(--sp-8); border-radius: var(--radius-sm); background: var(--sunken); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; user-select: text; }
+.error:empty { display: none; }
 .empty { color: var(--muted); text-align: center; padding: var(--sp-16); }
 .row.focus { background: var(--accent-soft); }
 .link-row { display: block; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .link-row:disabled { cursor: default; opacity: .6; }
-.link-row:hover:not(:disabled) .row-title { color: var(--accent-ink); }
+.link-row:hover:not(:disabled) .row-title, .link-row:focus-visible .row-title { color: var(--accent-ink); }
+.selectable-row:has(.link-row:focus-visible) { background: var(--accent-soft); }
+/* The gap between parts is .fields' own. */
+.fields > .section-head { margin: var(--sp-4) 0 calc(var(--sp-6) * -1); }
+.input[type="file"] { height: auto; padding: var(--sp-6); }
+.input[type="file"]::file-selector-button { height: var(--h-control-sm); margin-right: var(--sp-10); padding: 0 var(--sp-10); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-small); cursor: pointer; }
+.input[type="file"]::file-selector-button:hover { background: var(--hover); }
 .textarea { height: auto; min-height: 84px; padding: var(--sp-8) var(--sp-10); resize: vertical; font-family: var(--font-sans); }
 .btn.active { color: var(--accent-ink); }
 .search-field { width: 100%; box-sizing: border-box; }
