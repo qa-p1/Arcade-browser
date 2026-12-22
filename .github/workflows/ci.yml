@@ -97,5 +97,8 @@ jobs:
       - name: Firefox
         if: matrix.browser == 'firefox'
         run: '"$FIREFOX" --version'
+      - name: The popup's keyboard and messages
+        if: matrix.browser == 'chromium'
+        run: node --test --test-reporter=spec test/e2e/popup.test.ts
       - name: Tests
         run: xvfb-run -a node --test --test-reporter=spec --test-concurrency=1 "test/e2e/${{ matrix.browser }}.test.ts"

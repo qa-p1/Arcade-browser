@@ -5,6 +5,24 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- The popup works from the keyboard: Enter opens the first match, marked ↵, and the arrow keys walk from the search
+  through the actions and back.
+- Copy says when it copied, and a popup action that fails (opening, pinning, cancelling, clearing) says why. Before,
+  nothing happened.
+
+### Changed
+- Clear finished shows only when a job has finished.
+- A text result is shown once in the job list, not twice.
+- Closing the picture menu with Esc returns to the Arcade button.
+
+### Fixed
+- When a site sends a sign-in page in place of a picture, PDF or video, Arcade says so instead of handing the page to
+  an app as if it were the file.
+- A file whose size the site doesn't give is dropped as soon as it passes the limit, not after all of it is in memory.
+- The button over pictures looks at the page once per frame at most while the pointer moves, and turning it off and on
+  in Settings no longer leaves an old listener behind.
+
 ## [1.0.0]
 
 The first release: your Arcade apps in Chrome, Chromium, Edge, Brave, Vivaldi, Firefox, Zen and LibreWolf. It needs

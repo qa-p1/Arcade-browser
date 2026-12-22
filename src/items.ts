@@ -139,6 +139,36 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(out);
 }
 
+/** The body, giving up as soon as it passes `limit`: a site doesn't have to say how much it will send. */
+async function readUpTo(response: Response, limit: number): Promise<Uint8Array> {
+  const reader = response.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    let part: ReadableStreamReadResult<Uint8Array>;
+    try {
+      part = await reader.read();
+    } catch (e) {
+      throw new ItemError(`Couldn’t fetch it: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (part.done) break;
+    size += part.value.length;
+    if (size > limit) {
+      void reader.cancel().catch(() => {});
+      throw new ItemError(tooLarge());
+    }
+    parts.push(part.value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.length;
+  }
+  return bytes;
+}
+
 async function fetchFile(url: string, queryType: string, target: Target, fetcher: Fetcher): Promise<BrowserItem> {
   if (url.startsWith('blob:')) throw new ItemError('This plays in pieces inside the page, so it can’t be handed over. Try the page instead.');
   if (!FETCHABLE.test(url)) throw new ItemError(`Arcade can’t fetch ${url.split(':')[0]} addresses`);
@@ -151,9 +181,13 @@ async function fetchFile(url: string, queryType: string, target: Target, fetcher
   if (!response.ok) throw new ItemError(`Couldn’t fetch it: the site answered ${response.status}`);
   const declared = Number(response.headers.get('content-length') ?? '0');
   if (declared > MAX_DATA) throw new ItemError(tooLarge());
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length > MAX_DATA) throw new ItemError(tooLarge());
   const contentType = response.headers.get('content-type') ?? '';
+  // A sign-in or error page in place of the picture: an app would only fail on it later, less clearly.
+  if (queryType !== 'file/any' && /^\s*(text\/html|application\/xhtml\+xml)\b/i.test(contentType)) {
+    void response.body?.cancel().catch(() => {});
+    throw new ItemError('The site sent a web page instead of the file. You may need to sign in there first.');
+  }
+  const bytes = await readUpTo(response, MAX_DATA);
   return {
     type: fileType(queryType, contentType),
     name: fileName(url, contentType, response.headers.get('content-disposition'), target.pageTitle),
